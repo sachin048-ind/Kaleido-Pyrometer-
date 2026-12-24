@@ -163,3 +163,45 @@
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
   };
 
+  /* ===================== Canvas and global state ===================== */
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = CONFIG.width;
+  const H = CONFIG.height;
+  const WIN_CFG = CONFIG.window;
+
+  const loadUnlocked = () => {
+    try { return localStorage.getItem('kp_unlocked2') === '1'; } catch (e) { return false; }
+  };
+  const saveUnlocked = () => {
+    try { localStorage.setItem('kp_unlocked2', '1'); } catch (e) { /* storage may be blocked */ }
+  };
+
+  const state = {
+    gameState: STATES.MENU,
+    stateTime: 0,
+    time: 0,
+    fade: 1,
+    fps: 60,
+    showFps: false,
+    level: null,
+    levelIndex: 0,
+    unlocked2: loadUnlocked(),
+    howTo: false,
+    muted: false,
+  };
+
+  const input = { held: new Set(), mouse: { x: W / 2, y: H / 2 }, buttons: [] };
+
+  function changeState(next) {
+    const prev = state.gameState;
+    state.gameState = next;
+    state.stateTime = 0;
+    input.held.clear();
+    input.buttons = [];
+    if (prev === STATES.MENU || next === STATES.MENU) state.fade = 1;
+    if (next === STATES.WIN) audio.jingle(true);
+    if (next === STATES.LOSE) audio.jingle(false);
+  }
+
