@@ -1,0 +1,117 @@
+/*
+ * G1509: KALEIDO PYROMETER
+ * ---------------------------------------------------------------------------
+ * HOW TO PLAY
+ *   The rose window is a ring of glass shards. Each shard has a mirror partner
+ *   on the other side of the vertical axis, and each pair feeds a kiln.
+ *   Rotate shards until a pair mirrors itself (the axis line turns green).
+ *   A matched pair pulls its kiln toward the target temperature; a mismatched
+ *   pair lets it heat. Keep every kiln in its safe band long enough to win.
+ *   In Level 2 the central kiln is fed by all pairs together, axes drift off
+ *   alignment, and sentries listen for noise from the walkway.
+ *
+ * CONTROLS
+ *   Left/Right or A/D   select shard            (or click a shard)
+ *   Up / Down or W/S    outer petal (fine, quiet tuning) / inner shard
+ *   Q / E or wheel      rotate the selected shard
+ *   Shift               quiet, half-speed rotation
+ *   Space               snap and lock a nearly matched pair (loud)
+ *   V                   vent the selected pair's kiln (medium noise)
+ *   P / Esc             pause
+ *   R                   restart level instantly
+ *   N                   next level (after a win)
+ *   M                   menu (from pause, win or lose)
+ *   K                   mute
+ *   F3                  FPS readout
+ *
+ * WIN / LOSE
+ *   Win : every pair tuned at least once, then all kilns held in the safe band
+ *         (10s on Level 1, 25s on Level 2) with all cores intact.
+ *   Lose: any core melts, the alert limit is reached, or the timer runs out.
+ * ---------------------------------------------------------------------------
+ */
+(() => {
+  'use strict';
+
+  /* ===================== CONFIG (all tuning lives here) ===================== */
+
+  const CONFIG = {
+    width: 960,
+    height: 640,
+    maxDt: 0.05,
+
+    window: { x: 310, y: 285, radius: 170, hubRadius: 38, petalOuter: 192, chamberDist: 222, shardCount: 8 },
+
+    rotation: {
+      speed: 1.6,            // rad/s
+      quietMul: 0.5,         // Shift
+      fineMul: 0.3,          // outer petal ring
+      easing: 14,
+      wheelStep: 0.1,        // rad per wheel notch
+    },
+
+    snap: { rangeMul: 1.8, rangeExtra: 0.07, cooldown: 1.2 },
+    vent: { cooling: 35, cooldown: 4, hubShare: 0.5 },
+
+    noise: {
+      rotatePerSec: 32,
+      quietPerSec: 16,
+      fineNoiseMul: 0.45,
+      snapSpike: 55,
+      ventSpike: 30,
+      decayPerSec: 14,
+    },
+
+    sentry: {
+      suspicionTime: 1.2,
+      alertKeepRatio: 0.75,  // noise still above threshold*this after suspicion => alert
+      alertTime: 2,
+      cooldown: 4,
+      y: 612,
+      patrolMin: 30,
+      patrolMax: 930,
+    },
+
+    kiln: {
+      safeMin: 575,
+      safeMax: 690,
+      target: 630,
+      minTemp: 450,
+      maxTemp: 900,
+      warnMargin: 20,
+      recoverPerSec: 2,
+    },
+
+    meltDelay: 1.6,
+    maxParticles: 220,
+
+    drift: { extraMin: 0.35, extraMax: 0.9, warnCountdown: 6 },
+
+    levels: {
+      one: {
+        shards: 6, zones: 3, sentries: [], timer: 100,
+        tolerance: 0.24,     // ~14 deg
+        heatRate: 3, coolRate: 14, meltRate: 3, misalignMul: 1.5, spike: 20,
+        driftInterval: 18, driftGrace: 30, lockTime: 6, holdToWin: 10,
+        noiseThreshold: 70, alertLimit: 3,
+        startTemps: [590, 610, 580],
+      },
+      two: {
+        shards: 8, zones: 5,
+        sentries: [
+          { x: 640, dir: 1, speed: 55, hearingRadius: 175 },
+          { x: 900, dir: -1, speed: 85, hearingRadius: 160 },
+        ],
+        timer: 120,
+        tolerance: 0.14,     // ~8 deg
+        heatRate: 4, coolRate: 16, meltRate: 4.5, misalignMul: 2, spike: 35,
+        driftInterval: 8, driftGrace: 10, lockTime: 6, holdToWin: 25,
+        noiseThreshold: 45, alertLimit: 3,
+        startTemps: [590, 600, 580, 595, 590],
+      },
+    },
+
+    hud: { x: 632, y: 10, w: 318, h: 520, pad: 14 },
+    font: 'Georgia, "Times New Roman", serif',
+  };
+
