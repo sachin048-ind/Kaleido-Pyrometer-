@@ -960,3 +960,83 @@
     lv.wheel = clamp(lv.wheel + Math.sign(delta) * CONFIG.rotation.wheelStep * (lv.outer ? 0.4 : 1), -0.5, 0.5);
   }, { passive: false });
 
+  /* ===================== Drawing primitives ===================== */
+
+  function text(str, x, y, size, color, align = 'left', weight = '') {
+    ctx.font = `${weight} ${size}px ${CONFIG.font}`;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(str, x, y);
+  }
+
+  function wrapText(str, x, y, maxW, lineH, size, color, align = 'left') {
+    ctx.font = `${size}px ${CONFIG.font}`;
+    let line = '';
+    let cy = y;
+    for (const word of str.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxW) {
+        text(line, x, cy, size, color, align);
+        line = word;
+        cy += lineH;
+      } else {
+        line = next;
+      }
+    }
+    if (line) text(line, x, cy, size, color, align);
+    return cy + lineH;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function panel(x, y, w, h, alpha = 0.88) {
+    roundRect(x, y, w, h, 10);
+    ctx.fillStyle = `rgba(18,13,36,${alpha})`;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#6c57a8';
+    ctx.stroke();
+  }
+
+  function bar(x, y, w, h, frac, color) {
+    ctx.fillStyle = '#0b0818';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w * clamp(frac, 0, 1), h);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(200,190,240,0.4)';
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  function glowCircle(x, y, r, color, alpha) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${color},${alpha})`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  function button(label, x, y, w, h, action, enabled = true) {
+    const m = input.mouse;
+    const hover = enabled && m.x >= x && m.x <= x + w && m.y >= y && m.y <= y + h;
+    roundRect(x, y, w, h, 8);
+    ctx.fillStyle = !enabled ? '#2a2540' : hover ? '#6a4fc0' : '#43327e';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = enabled ? '#c9b5ff' : '#4d4668';
+    ctx.stroke();
+    text(label, x + w / 2, y + h / 2 + 1, 17, enabled ? '#fff' : '#77708f', 'center');
+    if (enabled) input.buttons.push({ x, y, w, h, action });
+  }
+
