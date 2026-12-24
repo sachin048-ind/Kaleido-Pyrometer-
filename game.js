@@ -1623,3 +1623,93 @@
     ctx.globalAlpha = 1;
   }
 
+  /* ===================== HUD ===================== */
+
+  function guidedHint(lv) {
+    if (lv.pairs.every((p) => p.tuned)) return 'Hold all three kilns inside their green bands.';
+    const pair = pairOf(lv, lv.selected);
+    if (lv.hintStep === 0) return 'Select a shard (arrows or click).';
+    if (pair.matched) return pair.locked > 0 ? 'Locked. Select another shard.' : 'Matched! Press Space to snap, or pick another shard.';
+    if (pair.error <= lv.cfg.tolerance * CONFIG.snap.rangeMul + CONFIG.snap.rangeExtra) return 'Close. Press Space to snap.';
+    return 'Rotate (Q / E) until the mirror line turns green.';
+  }
+
+  function drawHud(lv) {
+    const { x, y, w, h, pad } = CONFIG.hud;
+    const left = x + pad;
+    const inner = w - pad * 2;
+    panel(x, y, w, h);
+
+    text(lv.cfg.name, left, y + 20, 18, '#ffe9b0', 'left', 'bold');
+    wrapText(lv.cfg.objective, left, y + 42, inner, 15, 12, '#c9c2e8');
+
+    const secs = Math.ceil(lv.timeLeft);
+    text(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, left, y + 88, 30, secs <= 15 ? '#ff7a6a' : '#fff');
+    const tuned = lv.pairs.filter((p) => p.tuned).length;
+    const holdLabel = tuned < lv.pairs.length ? `Tune pairs first ${tuned}/${lv.pairs.length}` : `Hold ${lv.hold.toFixed(1)} / ${lv.cfg.holdToWin}s`;
+    text(holdLabel, x + w - pad, y + 80, 12, '#c9c2e8', 'right');
+    bar(x + w - pad - 160, y + 90, 160, 9, lv.hold / lv.cfg.holdToWin, '#8dffb0');
+
+    text('Kiln', left, y + 120, 12, '#9b93c4');
+    text('Temperature', left + 52, y + 120, 12, '#9b93c4');
+    text('Core', left + 212, y + 120, 12, '#9b93c4');
+    lv.zones.forEach((z, i) => {
+      const ry = y + 134 + i * 28;
+      const blink = nearDanger(z) && Math.sin(state.time * 12) > 0;
+      text(z.name, left, ry + 6, 12, blink ? '#ffe36a' : '#eee8ff');
+      bar(left + 52, ry, 110, 12, 0, '#000');
+      ctx.fillStyle = 'rgba(99,224,138,0.28)';
+      ctx.fillRect(left + 52 + 110 * tempFrac(z.safeMin), ry, 110 * (tempFrac(z.safeMax) - tempFrac(z.safeMin)), 12);
+      ctx.fillStyle = blink ? '#ffe36a' : tempColor(z);
+      ctx.fillRect(left + 50 + 110 * tempFrac(z.temp), ry - 2, 5, 16);
+      text(`${Math.round(z.temp)}°`, left + 170, ry + 6, 12, tempColor(z));
+      bar(left + 212, ry, inner - 212, 12, z.coreHealth / 100, z.coreHealth > 50 ? '#7fd6ff' : '#ff8a5a');
+    });
+
+    let cy = y + 282;
+    const loud = lv.noise > lv.cfg.noiseThreshold;
+    text(`Noise ${Math.round(lv.noise)}`, left, cy, 13, loud ? '#ff7a6a' : '#eee8ff');
+    bar(left, cy + 10, inner, 14, lv.noiseShown / 100, loud ? '#ff5b3d' : '#8fb4ff');
+    const tx = left + (inner * lv.cfg.noiseThreshold) / 100;
+    ctx.fillStyle = '#ffe36a';
+    ctx.fillRect(tx - 1, cy + 7, 2, 20);
+
+    cy = y + 326;
+    if (lv.sentries.length) {
+      text(`Alerts ${lv.alerts} / ${lv.cfg.alertLimit}`, left, cy, 13, lv.alerts ? '#ff9a8a' : '#eee8ff');
+      lv.sentries.forEach((s, i) => {
+        const where = canHear(s) ? 'NEAR' : 'far';
+        const col = s.state === 'ALERT' ? '#ff5b3d' : s.state === 'SUSPICIOUS' ? '#ffe36a' : canHear(s) ? '#ffb38a' : '#9fe6b4';
+        text(`Sentry ${i + 1}: ${s.state.toLowerCase()} (${where})`, left, cy + 19 + i * 17, 12, col);
+      });
+      const quiet = isQuiet(lv);
+      roundRect(left, cy + 54, inner, 24, 6);
+      ctx.fillStyle = quiet ? '#1f5c39' : '#5c2a2a';
+      ctx.fill();
+      text(quiet ? 'QUIET WINDOW: safe to snap' : 'SENTRY IN EARSHOT: hush', x + w / 2, cy + 67, 13, '#fff', 'center');
+    } else {
+      text('No sentries tonight.', left, cy, 13, '#9fe6b4');
+    }
+
+    cy = y + 424;
+    const pair = pairOf(lv, lv.selected);
+    const s = lv.shards[lv.selected];
+    const status = pair.locked > 0 ? `locked ${pair.locked.toFixed(1)}s` : pair.matched ? 'matched' : `off by ${deg(pair.error)}°`;
+    text(`Shard ${s.id + 1} ⇄ ${s.mirrorId + 1}: ${status}`, left, cy, 13, pair.matched ? '#8dffb0' : '#ffd0a0');
+    bar(left, cy + 10, inner, 7, pair.quality, pair.matched ? '#63e08a' : '#e0a045');
+    text(lv.ventCooldown > 0 ? `Vent ready in ${lv.ventCooldown.toFixed(1)}s` : 'Vent ready (V)', left, cy + 30, 12, '#b9c6e8');
+
+    const hints = [
+      '←→/AD select   ↑↓/WS petal ring',
+      'Q/E or wheel rotate   Shift quiet',
+      'Space snap   V vent   P pause',
+      `R restart   K ${state.muted ? 'unmute' : 'mute'}   F3 fps`,
+    ];
+    hints.forEach((line, i) => text(line, left, y + 470 + i * 13, 11, '#9b93c4'));
+
+    if (lv.cfg.guided && !lv.intro) {
+      panel(WIN_CFG.x - 200, 528, 400, 32);
+      text(guidedHint(lv), WIN_CFG.x, 545, 15, '#ffe9b0', 'center');
+    }
+  }
+
