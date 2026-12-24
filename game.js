@@ -115,3 +115,51 @@
     font: 'Georgia, "Times New Roman", serif',
   };
 
+  const LEVELS = [
+    {
+      name: 'Level 1: The First Firing',
+      objective: 'Tune all three pairs, then hold every kiln in its band for 10s.',
+      tips: [
+        'Select a shard with the arrows or a click.',
+        'Rotate with Q / E until the mirror line turns green.',
+        'Press Space to snap and lock the pair.',
+        'No sentries tonight. Take your time.',
+      ],
+      guided: true,
+      ...CONFIG.levels.one,
+    },
+    {
+      name: 'Level 2: The Listening Nave',
+      objective: 'Five kilns, two sentries. Hold all safe bands for 25s.',
+      tips: [
+        'The hub kiln is fed by all four pairs together.',
+        'Axes slip about every 8s. Fix the flashing pair.',
+        'Snap only in a quiet window, or the sentries hear it.',
+        'Shift, or the outer petal ring, rotates quietly. V vents heat.',
+      ],
+      guided: false,
+      ...CONFIG.levels.two,
+    },
+  ];
+
+  const STATES = { MENU: 'MENU', PLAYING: 'PLAYING', PAUSED: 'PAUSED', WIN: 'WIN', LOSE: 'LOSE' };
+  const TAU = Math.PI * 2;
+  const GLASS = ['#c2334d', '#d9822b', '#c9b037', '#2f9e6b', '#2b8fb8', '#3f59c4', '#7a46b8', '#b23f8e'];
+
+  /* ===================== Helpers ===================== */
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const wrapPi = (a) => {
+    const m = (a + Math.PI) % TAU;
+    return (m < 0 ? m + TAU : m) - Math.PI;
+  };
+  const wrapTau = (a) => ((a % TAU) + TAU) % TAU;
+  const easeOutBack = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+  const deg = (r) => Math.round((r * 180) / Math.PI);
+  const rgba = (hex, a) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+
