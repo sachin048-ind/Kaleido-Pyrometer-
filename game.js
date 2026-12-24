@@ -510,3 +510,58 @@
     }
   }
 
+  function trySnap() {
+    const lv = state.level;
+    const shard = lv.shards[lv.selected];
+    const pair = pairOf(lv, shard.id);
+    const at = centroid(shard);
+    if (pair.locked > 0) return addPopup(lv, at.x, at.y, 'LOCKED', '#a9d6ff');
+    if (lv.snapCooldown > 0) return addPopup(lv, at.x, at.y, 'WAIT', '#c9c2e8');
+    if (pair.error > lv.cfg.tolerance * CONFIG.snap.rangeMul + CONFIG.snap.rangeExtra) {
+      return addPopup(lv, at.x, at.y, 'TOO FAR', '#ff9a8a');
+    }
+    const partner = lv.shards[shard.mirrorId];
+    shard.rotation = wrapPi(-partner.rotation);
+    shard.vel = 0;
+    partner.vel = 0;
+    lv.wheel = 0;
+    pair.locked = lv.cfg.lockTime;
+    lv.snapCooldown = CONFIG.snap.cooldown;
+    lv.flash = 0.45;
+    lv.flashColor = '#cfefff';
+    shard.glow = 1.6;
+    partner.glow = 1.6;
+    updatePairs(lv);
+    for (const s of [shard, partner]) {
+      const c = centroid(s);
+      addPopup(lv, c.x, c.y - 10, 'MATCH!', '#8dffb0');
+      for (let i = 0; i < 18; i++) {
+        const a = rand(0, TAU);
+        const v = rand(40, 170);
+        addParticle(lv, { x: c.x, y: c.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 120, life: rand(0.3, 0.8), color: '#e6f7ff', size: rand(1.5, 3) });
+      }
+    }
+    addNoise(lv, CONFIG.noise.snapSpike, true);
+    audio.chime();
+    return undefined;
+  }
+
+  function tryVent() {
+    const lv = state.level;
+    const shard = lv.shards[lv.selected];
+    const at = centroid(shard);
+    if (lv.ventCooldown > 0) return addPopup(lv, at.x, at.y, 'VENT COOLING', '#c9c2e8');
+    const pair = pairOf(lv, shard.id);
+    for (const z of lv.zones) {
+      if (!z.pairIds.includes(pair.id)) continue;
+      z.temp = Math.max(CONFIG.kiln.minTemp, z.temp - CONFIG.vent.cooling * (z.hub ? CONFIG.vent.hubShare : 1));
+      for (let i = 0; i < 14; i++) {
+        addParticle(lv, { x: z.x + rand(-14, 14), y: z.y - 14, vx: rand(-20, 20), vy: rand(-90, -30), g: -20, life: rand(0.5, 1.1), color: '#b9c6e8', size: rand(3, 6) });
+      }
+    }
+    lv.ventCooldown = CONFIG.vent.cooldown;
+    addNoise(lv, CONFIG.noise.ventSpike, true);
+    audio.vent();
+    return undefined;
+  }
+
