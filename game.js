@@ -734,3 +734,111 @@
     }
   }
 
+  function updateEffects(lv, dt) {
+    for (let i = lv.particles.length - 1; i >= 0; i--) {
+      const p = lv.particles[i];
+      p.life -= dt;
+      p.vy += p.g * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0) lv.particles.splice(i, 1);
+    }
+    for (let i = lv.popups.length - 1; i >= 0; i--) {
+      const p = lv.popups[i];
+      p.life -= dt;
+      p.y -= 24 * dt;
+      if (p.life <= 0) lv.popups.splice(i, 1);
+    }
+    for (let i = lv.rings.length - 1; i >= 0; i--) {
+      const r = lv.rings[i];
+      r.life -= dt * 1.2;
+      r.r += 190 * dt;
+      if (r.life <= 0) lv.rings.splice(i, 1);
+    }
+    for (const s of lv.shards) {
+      s.visRot = wrapPi(s.visRot + wrapPi(s.rotation - s.visRot) * Math.min(1, dt * 18));
+      s.glow = Math.max(0, s.glow - dt * 1.4);
+    }
+    lv.flash = Math.max(0, lv.flash - dt * 1.6);
+    lv.shake = Math.max(0, lv.shake - dt * 0.8);
+    lv.noiseShown += (lv.noise - lv.noiseShown) * Math.min(1, dt * 12);
+  }
+
+  function finishLevel(lv, won) {
+    const cores = lv.zones.filter((z) => z.coreHealth > 0).length;
+    const avgHealth = lv.zones.reduce((s, z) => s + z.coreHealth, 0) / lv.zones.length;
+    const accuracy = lv.time > 0 ? Math.round((lv.matchSum / lv.time) * 100) : 0;
+    let stars = 0;
+    if (won) stars = 1 + (avgHealth >= 80 ? 1 : 0) + (lv.alerts === 0 && accuracy >= 50 ? 1 : 0);
+    lv.stats = { time: lv.time, cores, total: lv.zones.length, alerts: lv.alerts, accuracy, stars };
+    if (won && lv.index === 0) {
+      state.unlocked2 = true;
+      saveUnlocked();
+    }
+    changeState(won ? STATES.WIN : STATES.LOSE);
+  }
+
+  function updatePlaying(lv, dt) {
+    if (lv.intro) return;
+
+    if (lv.meltTimer > 0) {
+      lv.meltTimer -= dt;
+      updateEffects(lv, dt);
+      if (lv.meltTimer <= 0) finishLevel(lv, false);
+      return;
+    }
+
+    lv.time += dt;
+    lv.timeLeft = Math.max(0, lv.timeLeft - dt);
+    lv.snapCooldown = Math.max(0, lv.snapCooldown - dt);
+    lv.ventCooldown = Math.max(0, lv.ventCooldown - dt);
+    for (const p of lv.pairs) p.locked = Math.max(0, p.locked - dt);
+
+    lv.noise = Math.max(0, lv.noise - CONFIG.noise.decayPerSec * dt);
+    updateRotation(lv, dt);
+    updatePairs(lv);
+    updateDrift(lv, dt);
+    updateZones(lv, dt);
+    updateSentries(lv, dt);
+    updateEffects(lv, dt);
+    lv.matchSum += (lv.pairs.filter((p) => p.matched).length / lv.pairs.length) * dt;
+
+    if (lv.meltTimer > 0) return;
+
+    if (lv.alerts >= lv.cfg.alertLimit) {
+      lv.loseReason = 'THE SENTRIES FOUND YOU';
+      finishLevel(lv, false);
+      return;
+    }
+
+    const tuned = lv.pairs.every((p) => p.tuned);
+    const inBand = lv.zones.every((z) => z.temp >= z.safeMin && z.temp <= z.safeMax);
+    lv.hold = tuned && inBand ? lv.hold + dt : 0;
+    if (lv.hold >= lv.cfg.holdToWin) {
+      finishLevel(lv, true);
+    } else if (lv.timeLeft <= 0) {
+      lv.loseReason = 'TIME RAN OUT';
+      finishLevel(lv, false);
+    }
+  }
+
+  function update(dt) {
+    state.time += dt;
+    state.stateTime += dt;
+    state.fade = Math.max(0, state.fade - dt * 2);
+    updateMotes(dt);
+
+    const lv = state.level;
+    if (state.gameState === STATES.PLAYING) updatePlaying(lv, dt);
+    else if (lv && state.gameState !== STATES.PAUSED) updateEffects(lv, dt);
+
+    let hum = 0;
+    let heat = 0;
+    if (state.gameState === STATES.PLAYING && lv && !lv.intro) {
+      hum = lv.rotating ? 1 : 0;
+      const hottest = Math.max(...lv.zones.map((z) => z.temp));
+      heat = clamp((hottest - CONFIG.kiln.target) / 170, 0, 1);
+    }
+    audio.setLoops(hum, heat);
+  }
+
