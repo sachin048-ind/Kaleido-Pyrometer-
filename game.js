@@ -1877,3 +1877,18 @@
     if (state.showFps) text(`${Math.round(state.fps)} FPS`, 8, H - 10, 12, '#8dffb0');
   }
 
+  /* ===================== Main loop ===================== */
+
+  let last = null;
+
+  function frame(now) {
+    const raw = last === null ? 0 : (now - last) / 1000;
+    last = now;
+    if (raw > 0) state.fps = lerp(state.fps, 1 / raw, 0.08);
+    update(clamp(raw, 0, CONFIG.maxDt));
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
