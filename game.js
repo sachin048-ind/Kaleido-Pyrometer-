@@ -1833,3 +1833,47 @@
     button('Menu (M)', 490, 448, 170, 40, toMenu);
   }
 
+  /* ===================== Render ===================== */
+
+  function render() {
+    input.buttons = [];
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    const lv = state.level;
+    if (lv && lv.shake > 0 && state.gameState === STATES.PLAYING) {
+      ctx.translate(rand(-9, 9) * lv.shake, rand(-9, 9) * lv.shake);
+    }
+    drawBackground();
+
+    if (state.gameState === STATES.MENU) {
+      drawMenu();
+    } else {
+      drawFloorLight(lv.shards, heatLevel(lv));
+      drawConduits(lv);
+      drawWindow(lv, lv.shards);
+      drawChambers(lv);
+      drawSelection(lv);
+      drawMisaligned(lv);
+      for (const s of lv.sentries) drawSentry(s);
+      drawEffects(lv);
+      drawHud(lv);
+      if (lv.meltTimer > 0) text('CORE MELTED', WIN_CFG.x, WIN_CFG.y, 40, '#fff1c4', 'center', 'bold');
+    }
+    ctx.restore();
+
+    if (lv && lv.flash > 0 && state.gameState === STATES.PLAYING) {
+      ctx.globalAlpha = lv.flash * 0.45;
+      ctx.fillStyle = lv.flashColor;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+
+    if (state.gameState === STATES.PLAYING && lv.intro) drawIntro(lv);
+    else if (state.gameState === STATES.PAUSED) drawPause(lv);
+    else if (state.gameState === STATES.WIN) drawEnd(lv, true);
+    else if (state.gameState === STATES.LOSE) drawEnd(lv, false);
+
+    if (state.fade > 0) dim(state.fade);
+    if (state.showFps) text(`${Math.round(state.fps)} FPS`, 8, H - 10, 12, '#8dffb0');
+  }
+
