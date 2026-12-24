@@ -205,3 +205,129 @@
     if (next === STATES.LOSE) audio.jingle(false);
   }
 
+  /* ===================== Audio (procedural WebAudio) ===================== */
+
+  const audio = {
+    ac: null,
+    master: null,
+    hum: null,
+    roar: null,
+    noiseBuf: null,
+
+    unlock() {
+      if (!this.ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ac = new AC();
+        this.master = this.ac.createGain();
+        this.master.gain.value = state.muted ? 0 : 0.6;
+        this.master.connect(this.ac.destination);
+        const len = this.ac.sampleRate * 2;
+        this.noiseBuf = this.ac.createBuffer(1, len, this.ac.sampleRate);
+        const data = this.noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this.hum = this.loop('bandpass', 420, 6, 68);
+        this.roar = this.loop('lowpass', 220, 0.8, 0);
+      }
+      if (this.ac.state === 'suspended') this.ac.resume();
+    },
+
+    loop(type, freq, q, oscFreq) {
+      const gain = this.ac.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      const filter = this.ac.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      filter.connect(gain);
+      const src = this.ac.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      src.connect(filter);
+      src.start();
+      if (oscFreq) {
+        const osc = this.ac.createOscillator();
+        const og = this.ac.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = oscFreq;
+        og.gain.value = 0.25;
+        osc.connect(og);
+        og.connect(gain);
+        osc.start();
+      }
+      return { gain, filter };
+    },
+
+    setLoops(humLevel, heat) {
+      if (!this.ac) return;
+      const t = this.ac.currentTime;
+      this.hum.gain.gain.setTargetAtTime(humLevel * 0.25, t, 0.05);
+      this.roar.gain.gain.setTargetAtTime(heat * heat * 0.45, t, 0.2);
+      this.roar.filter.frequency.setTargetAtTime(150 + heat * 500, t, 0.2);
+    },
+
+    setMuted(m) {
+      state.muted = m;
+      if (this.master) this.master.gain.value = m ? 0 : 0.6;
+    },
+
+    tone(freq, dur, type, vol, delay = 0, endFreq = 0) {
+      if (!this.ac) return;
+      const t = this.ac.currentTime + delay;
+      const o = this.ac.createOscillator();
+      const g = this.ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(this.master);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    },
+
+    burst(freq, dur, vol, delay = 0) {
+      if (!this.ac) return;
+      const t = this.ac.currentTime + delay;
+      const src = this.ac.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const f = this.ac.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = freq;
+      const g = this.ac.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.master);
+      src.start(t, Math.random());
+      src.stop(t + dur + 0.02);
+    },
+
+    chime() {
+      [1046, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.9 - i * 0.12, 'sine', 0.22, i * 0.035));
+      this.burst(5000, 0.06, 0.3);
+    },
+    crack() {
+      this.burst(2500, 0.12, 0.7);
+      this.burst(1200, 0.2, 0.4, 0.07);
+      this.tone(180, 0.2, 'square', 0.15, 0, 60);
+    },
+    huh() { this.tone(170, 0.35, 'triangle', 0.4, 0, 290); },
+    alarm() {
+      for (let i = 0; i < 6; i++) {
+        this.tone(i % 2 ? 660 : 880, 0.22, 'square', 0.14, i * 0.16);
+        this.tone(i % 2 ? 1650 : 2200, 0.18, 'sine', 0.08, i * 0.16);
+      }
+    },
+    vent() { this.burst(900, 0.6, 0.35); },
+    click() { this.tone(900, 0.06, 'triangle', 0.15); },
+    jingle(win) {
+      const notes = win ? [523, 659, 784, 1046, 1318] : [392, 349, 311, 233];
+      notes.forEach((f, i) => this.tone(f, 0.5, win ? 'triangle' : 'sawtooth', win ? 0.25 : 0.12, i * 0.16));
+    },
+  };
+
