@@ -609,3 +609,40 @@
     }
   }
 
+  function updateDrift(lv, dt) {
+    lv.driftTimer -= dt;
+    if (lv.driftTimer <= 0) {
+      lv.driftTimer = lv.cfg.driftInterval;
+      let pool = lv.pairs.filter((p) => p.locked <= 0 && p.matched);
+      if (!pool.length) pool = lv.pairs.filter((p) => p.locked <= 0 && !p.misaligned);
+      if (pool.length) knockOff(lv, pool[Math.floor(Math.random() * pool.length)]);
+    }
+
+    for (const p of lv.pairs) {
+      const m = p.misaligned;
+      if (!m || m.spiked) continue;
+      m.countdown -= dt;
+      if (m.countdown <= 0) {
+        m.spiked = true;
+        for (const z of lv.zones) {
+          if (z.pairIds.includes(p.id)) z.temp = Math.min(CONFIG.kiln.maxTemp, z.temp + lv.cfg.spike / z.pairIds.length);
+        }
+        addPopup(lv, lv.zones[p.id].x, lv.zones[p.id].y - 34, 'HEAT SPIKE', '#ff6a4a');
+      }
+    }
+  }
+
+  function knockOff(lv, pair) {
+    const shard = lv.shards[Math.random() < 0.5 ? pair.a : pair.b];
+    const amount = lv.cfg.tolerance * 2 + rand(CONFIG.drift.extraMin, CONFIG.drift.extraMax);
+    const partner = lv.shards[shard.mirrorId];
+    shard.rotation = wrapPi(-partner.rotation + amount * (Math.random() < 0.5 ? -1 : 1));
+    pair.misaligned = { shardId: shard.id, countdown: CONFIG.drift.warnCountdown, spiked: false };
+    lv.flash = 0.35;
+    lv.flashColor = '#ff3b30';
+    const c = centroid(shard);
+    addPopup(lv, c.x, c.y, 'MISALIGNED', '#ff7a6a');
+    audio.crack();
+    updatePairs(lv);
+  }
+
