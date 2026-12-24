@@ -1285,3 +1285,125 @@
     ctx.stroke();
   }
 
+  function drawCore(x, y, z) {
+    const hurt = 1 - z.coreHealth / 100;
+    if (z.coreHealth <= 0) {
+      ctx.fillStyle = '#ff9a3c';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 9, 15, 5, 0, 0, TAU);
+      ctx.fill();
+      return;
+    }
+    if (z.temp > z.safeMax) glowCircle(x, y, 26, '255,120,40', 0.7);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 1 - hurt * 0.3);
+    ctx.beginPath();
+    ctx.moveTo(0, 11);
+    ctx.bezierCurveTo(-18, -2, -9, -15, 0, -5);
+    ctx.bezierCurveTo(9, -15, 18, -2, 0, 11);
+    ctx.fillStyle = z.temp > z.safeMax ? '#ffc48a' : '#bfeaff';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#2b2040';
+    ctx.stroke();
+    ctx.strokeStyle = '#5a1020';
+    const cracks = [[0, -5, -4, 2, -1, 8], [6, -7, 3, -1, 8, 3], [-8, -5, -5, -1, -9, 2], [1, 1, 5, 5, 2, 9]];
+    const count = Math.ceil(hurt * cracks.length - 0.05);
+    for (let i = 0; i < count; i++) {
+      const k = cracks[i];
+      ctx.beginPath();
+      ctx.moveTo(k[0], k[1]);
+      ctx.lineTo(k[2], k[3]);
+      ctx.lineTo(k[4], k[5]);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillRect(-7, -6, 3, 3);
+    ctx.restore();
+  }
+
+  const tempFrac = (t) => clamp((t - CONFIG.kiln.minTemp) / (CONFIG.kiln.maxTemp - CONFIG.kiln.minTemp), 0, 1);
+  const tempColor = (z) => (z.temp > z.safeMax ? '#ff5b3d' : z.temp < z.safeMin ? '#62a8ff' : '#63e08a');
+  const nearDanger = (z) => z.temp > z.safeMax - CONFIG.kiln.warnMargin;
+
+  function drawChambers(lv) {
+    for (const z of lv.zones) {
+      const h = tempFrac(z.temp);
+      const blink = nearDanger(z) && Math.sin(state.time * 12) > 0;
+
+      if (z.hub) {
+        // Hub gauge is an arc around the centre.
+        const a0 = Math.PI * 0.75;
+        const span = Math.PI * 1.5;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0b0818';
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, 30, a0, a0 + span);
+        ctx.stroke();
+        ctx.strokeStyle = blink ? '#ffe36a' : tempColor(z);
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, 30, a0, a0 + span * h);
+        ctx.stroke();
+        drawCore(z.x, z.y, z);
+        continue;
+      }
+
+      glowCircle(z.x, z.y, 34 + h * 20, heatRgb(h), 0.25 + h * 0.45);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, 26, 0, TAU);
+      ctx.fillStyle = '#231520';
+      ctx.fill();
+      glowCircle(z.x, z.y, 25, heatRgb(h), 0.2 + h * 0.5);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, 26, 0, TAU);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = blink ? '#ffe36a' : '#8b6d55';
+      ctx.stroke();
+      drawCore(z.x, z.y, z);
+
+      if (z.temp > z.safeMax) {
+        ctx.strokeStyle = 'rgba(255,220,170,0.3)';
+        ctx.lineWidth = 2;
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          for (let k = 0; k <= 8; k++) {
+            const px = z.x + i * 13 + Math.sin(state.time * 8 + k + i * 2) * 3;
+            const py = z.y - 26 - k * 4;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      }
+
+      const gx = z.x < WIN_CFG.x ? z.x - 40 : z.x + 33;
+      const gy = z.y - 26;
+      ctx.fillStyle = '#0b0818';
+      ctx.fillRect(gx, gy, 7, 52);
+      ctx.fillStyle = 'rgba(99,224,138,0.35)';
+      ctx.fillRect(gx, gy + 52 * (1 - tempFrac(z.safeMax)), 7, 52 * (tempFrac(z.safeMax) - tempFrac(z.safeMin)));
+      ctx.fillStyle = blink ? '#ffe36a' : tempColor(z);
+      ctx.fillRect(gx - 2, gy + 52 * (1 - h) - 2, 11, 4);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(220,210,255,0.6)';
+      ctx.strokeRect(gx, gy, 7, 52);
+      text(z.name, z.x, z.y + 35, 11, '#ddd4ff', 'center');
+    }
+  }
+
+  function drawConduits(lv) {
+    ctx.strokeStyle = 'rgba(255,190,110,0.18)';
+    ctx.lineWidth = 3;
+    for (const z of lv.zones) {
+      if (z.hub) continue;
+      for (const id of z.shardIds) {
+        const c = centroid(lv.shards[id], WIN_CFG.radius);
+        ctx.beginPath();
+        ctx.moveTo(z.x, z.y);
+        ctx.quadraticCurveTo(WIN_CFG.x, z.y, c.x, c.y);
+        ctx.stroke();
+      }
+    }
+  }
+
