@@ -565,3 +565,47 @@
     return undefined;
   }
 
+  function updateRotation(lv, dt) {
+    const keys = input.held;
+    const dir = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+    const quiet = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    let speed = CONFIG.rotation.speed;
+    if (quiet) speed *= CONFIG.rotation.quietMul;
+    if (lv.outer) speed *= CONFIG.rotation.fineMul;
+
+    const selected = lv.shards[lv.selected];
+    const locked = pairOf(lv, selected.id).locked > 0;
+    let moved = 0;
+
+    for (const s of lv.shards) {
+      const target = s === selected && !locked ? dir * speed : 0;
+      s.vel += (target - s.vel) * Math.min(1, dt * CONFIG.rotation.easing);
+      if (Math.abs(s.vel) < 0.01 && target === 0) s.vel = 0;
+      if (pairOf(lv, s.id).locked > 0) s.vel = 0;
+      s.rotation = wrapPi(s.rotation + s.vel * dt);
+      if (s === selected) moved += Math.abs(s.vel * dt);
+    }
+
+    if (locked) {
+      lv.wheel = 0;
+    } else if (lv.wheel !== 0) {
+      const step = clamp(lv.wheel, -speed * dt, speed * dt);
+      selected.rotation = wrapPi(selected.rotation + step);
+      lv.wheel -= step;
+      if (Math.abs(lv.wheel) < 1e-4) lv.wheel = 0;
+      moved += Math.abs(step);
+    }
+
+    lv.rotating = moved > 0.001;
+    if (lv.rotating) {
+      let rate = quiet ? CONFIG.noise.quietPerSec : CONFIG.noise.rotatePerSec;
+      if (lv.outer) rate *= CONFIG.noise.fineNoiseMul;
+      addNoise(lv, rate * dt, false);
+      lv.ringTimer -= dt;
+      if (lv.ringTimer <= 0) {
+        lv.ringTimer = quiet || lv.outer ? 0.7 : 0.3;
+        addNoise(lv, 0, true);
+      }
+    }
+  }
+
