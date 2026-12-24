@@ -1165,3 +1165,123 @@
     ctx.restore();
   }
 
+  /* ===================== Rose window and kilns ===================== */
+
+  // Glow runs from warm orange to white-hot with average kiln temperature.
+  function heatLevel(lv) {
+    if (!lv) return 0.25;
+    const avg = lv.zones.reduce((s, z) => s + z.temp, 0) / lv.zones.length;
+    return clamp((avg - CONFIG.kiln.safeMin) / 190, 0, 1);
+  }
+
+  const heatRgb = (h) => `255,${Math.round(lerp(135, 244, h))},${Math.round(lerp(45, 225, h))}`;
+
+  function wedgePath(start, end, r0, r1) {
+    ctx.beginPath();
+    ctx.arc(WIN_CFG.x, WIN_CFG.y, r1, start, end);
+    ctx.arc(WIN_CFG.x, WIN_CFG.y, r0, end, start, true);
+    ctx.closePath();
+  }
+
+  function drawShard(s, heat) {
+    const { radius: R, hubRadius: hub, petalOuter } = WIN_CFG;
+    const c = centroid(s);
+
+    wedgePath(s.angleStart, s.angleEnd, hub, R);
+    const g = ctx.createRadialGradient(WIN_CFG.x, WIN_CFG.y, hub, WIN_CFG.x, WIN_CFG.y, R);
+    g.addColorStop(0, rgba(s.color, 0.95));
+    g.addColorStop(0.55, rgba(s.color, 0.72));
+    g.addColorStop(1, rgba(s.color, 0.42));
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // Inner pattern turns with the shard.
+    ctx.save();
+    ctx.clip();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(s.mid + s.visRot);
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1.5;
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-70, i * 18);
+      ctx.quadraticCurveTo(0, i * 6, 70, i * 18);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,250,230,0.9)';
+    ctx.strokeStyle = '#1a1420';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(30, 0);
+    ctx.lineTo(4, -12);
+    ctx.lineTo(8, -4);
+    ctx.lineTo(-22, -3);
+    ctx.lineTo(-22, 3);
+    ctx.lineTo(8, 4);
+    ctx.lineTo(4, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (s.glow > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      wedgePath(s.angleStart, s.angleEnd, hub, R);
+      ctx.fillStyle = `rgba(180,255,210,${Math.min(0.6, s.glow * (0.3 + 0.12 * Math.sin(state.time * 18)))})`;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    wedgePath(s.angleStart, s.angleEnd, hub, R);
+    ctx.strokeStyle = '#120e16';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Outer petal for this shard.
+    const pad = 0.05;
+    const half = (s.angleEnd - s.angleStart) / 2 - pad;
+    ctx.beginPath();
+    ctx.arc(WIN_CFG.x, WIN_CFG.y, R + 4, s.mid - half, s.mid + half);
+    ctx.quadraticCurveTo(
+      WIN_CFG.x + Math.cos(s.mid) * (petalOuter + 12),
+      WIN_CFG.y + Math.sin(s.mid) * (petalOuter + 12),
+      WIN_CFG.x + Math.cos(s.mid - half) * (R + 4),
+      WIN_CFG.y + Math.sin(s.mid - half) * (R + 4),
+    );
+    ctx.fillStyle = rgba(s.color, 0.6 + 0.2 * heat);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function drawWindow(lv, shards) {
+    const { x, y, radius: R, hubRadius: hub } = WIN_CFG;
+    const heat = heatLevel(lv);
+    const pulse = 0.04 * Math.sin(state.time * 2);
+    glowCircle(x, y, R * (1.55 + heat * 0.25), heatRgb(heat), 0.42 + heat * 0.35 + pulse);
+
+    ctx.fillStyle = '#1a1520';
+    ctx.beginPath();
+    ctx.arc(x, y, R + 6, 0, TAU);
+    ctx.fill();
+
+    for (const s of shards) drawShard(s, heat);
+
+    ctx.strokeStyle = '#2a2233';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(x, y, R + 3, 0, TAU);
+    ctx.stroke();
+
+    ctx.fillStyle = `rgb(${heatRgb(heat)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, hub, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30,16,40,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = '#120e16';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  }
+
