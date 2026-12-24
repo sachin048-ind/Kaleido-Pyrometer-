@@ -842,3 +842,121 @@
     audio.setLoops(hum, heat);
   }
 
+  /* ===================== Input ===================== */
+
+  const GAME_KEYS = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'F3']);
+
+  function selectStep(step) {
+    const lv = state.level;
+    lv.selected = (lv.selected + step + lv.shards.length) % lv.shards.length;
+    lv.wheel = 0;
+    lv.hintStep = Math.max(lv.hintStep, 1);
+    audio.click();
+  }
+
+  function togglePause() {
+    if (state.gameState === STATES.PLAYING && !state.level.intro && state.level.meltTimer <= 0) changeState(STATES.PAUSED);
+    else if (state.gameState === STATES.PAUSED) changeState(STATES.PLAYING);
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    audio.unlock();
+    input.held.add(e.code);
+    if (e.repeat) return;
+
+    if (e.code === 'F3') { state.showFps = !state.showFps; return; }
+    if (e.code === 'KeyK') { audio.setMuted(!state.muted); return; }
+
+    const gs = state.gameState;
+    if (gs === STATES.MENU) {
+      if (e.code === 'Escape') state.howTo = false;
+      else if (e.code === 'Enter' || e.code === 'Space') startLevel(0, true);
+      else if (e.code === 'Digit1') startLevel(0, true);
+      else if (e.code === 'Digit2' && state.unlocked2) startLevel(1, true);
+      return;
+    }
+
+    const lv = state.level;
+    if (e.code === 'KeyR') { startLevel(lv.index, false); return; }
+    if (e.code === 'KeyM' && gs !== STATES.PLAYING) { toMenu(); return; }
+    if (e.code === 'KeyN' && gs === STATES.WIN) {
+      if (lv.index + 1 < LEVELS.length) startLevel(lv.index + 1, true);
+      else toMenu();
+      return;
+    }
+    if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+
+    if (gs !== STATES.PLAYING) return;
+    if (lv.intro) {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        lv.intro = false;
+        input.held.clear();
+      }
+      return;
+    }
+    if (!canAct()) return;
+
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectStep(-1);
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') selectStep(1);
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') lv.outer = true;
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') lv.outer = false;
+    else if (e.code === 'Space') trySnap();
+    else if (e.code === 'KeyV') tryVent();
+  });
+
+  window.addEventListener('keyup', (e) => input.held.delete(e.code));
+
+  window.addEventListener('blur', () => {
+    input.held.clear();
+    if (state.gameState === STATES.PLAYING && state.level && !state.level.intro && state.level.meltTimer <= 0) {
+      changeState(STATES.PAUSED);
+    }
+  });
+
+  function toCanvas(e) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - rect.left) * W) / rect.width, y: ((e.clientY - rect.top) * H) / rect.height };
+  }
+
+  const buttonAt = (p) => input.buttons.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+
+  canvas.addEventListener('pointermove', (e) => {
+    input.mouse = toCanvas(e);
+    canvas.style.cursor = buttonAt(input.mouse) ? 'pointer' : 'default';
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    audio.unlock();
+    if (e.button !== 0) return;
+    const p = toCanvas(e);
+    const btn = buttonAt(p);
+    if (btn) {
+      audio.click();
+      btn.action();
+      return;
+    }
+    if (!canAct()) return;
+    const lv = state.level;
+    const dx = p.x - WIN_CFG.x;
+    const dy = p.y - WIN_CFG.y;
+    const r = Math.hypot(dx, dy);
+    if (r < WIN_CFG.hubRadius || r > WIN_CFG.petalOuter) return;
+    const size = TAU / lv.shards.length;
+    lv.selected = Math.min(lv.shards.length - 1, Math.floor(wrapTau(Math.atan2(dy, dx) + Math.PI / 2) / size));
+    lv.outer = r > WIN_CFG.radius;
+    lv.wheel = 0;
+    lv.hintStep = Math.max(lv.hintStep, 1);
+    audio.click();
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    // Shift+wheel arrives as horizontal scroll in some browsers.
+    const delta = e.deltaY || e.deltaX;
+    if (!canAct() || delta === 0) return;
+    const lv = state.level;
+    lv.wheel = clamp(lv.wheel + Math.sign(delta) * CONFIG.rotation.wheelStep * (lv.outer ? 0.4 : 1), -0.5, 0.5);
+  }, { passive: false });
+
