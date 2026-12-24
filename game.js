@@ -1040,3 +1040,128 @@
     if (enabled) input.buttons.push({ x, y, w, h, action });
   }
 
+  /* ===================== Cathedral background ===================== */
+
+  const LAYER_PAD = 24;
+
+  function makeLayer(draw) {
+    const c = document.createElement('canvas');
+    c.width = W + LAYER_PAD * 2;
+    c.height = H;
+    const g = c.getContext('2d');
+    g.translate(LAYER_PAD, 0);
+    draw(g);
+    return c;
+  }
+
+  function drawPillarLayer(g, spacing, offset, width, top, bottom, color, edge) {
+    for (let x = offset; x < W + spacing; x += spacing) {
+      const grad = g.createLinearGradient(x - width / 2, 0, x + width / 2, 0);
+      grad.addColorStop(0, color);
+      grad.addColorStop(0.45, edge);
+      grad.addColorStop(1, color);
+      g.fillStyle = grad;
+      g.fillRect(x - width / 2, top, width, bottom - top);
+      g.fillRect(x - width * 0.75, top - 8, width * 1.5, 12);
+      g.fillRect(x - width * 0.75, bottom - 12, width * 1.5, 12);
+      // Pointed gothic arch to the next pillar.
+      g.strokeStyle = edge;
+      g.lineWidth = width * 0.4;
+      const mid = x + spacing / 2;
+      g.beginPath();
+      g.moveTo(x, top);
+      g.quadraticCurveTo(x + spacing * 0.08, top - spacing * 0.5, mid, top - spacing * 0.62);
+      g.quadraticCurveTo(x + spacing * 0.92, top - spacing * 0.5, x + spacing, top);
+      g.stroke();
+    }
+  }
+
+  const layers = {
+    base: makeLayer((g) => {
+      const grad = g.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#0d0b18');
+      grad.addColorStop(0.6, '#1c1830');
+      grad.addColorStop(1, '#100d1c');
+      g.fillStyle = grad;
+      g.fillRect(-LAYER_PAD, 0, W + LAYER_PAD * 2, H);
+      g.strokeStyle = 'rgba(160,150,200,0.05)';
+      for (let y = 0; y < 525; y += 34) {
+        g.beginPath();
+        g.moveTo(-LAYER_PAD, y);
+        g.lineTo(W + LAYER_PAD, y);
+        g.stroke();
+        for (let x = (y / 34) % 2 ? 0 : 36; x < W + LAYER_PAD; x += 72) g.strokeRect(x, y, 0.5, 34);
+      }
+    }),
+    far: makeLayer((g) => drawPillarLayer(g, 160, 30, 20, 150, 525, '#17132a', '#27213f')),
+    near: makeLayer((g) => drawPillarLayer(g, 320, -20, 44, 190, 540, '#100d1e', '#2e2748')),
+    floor: makeLayer((g) => {
+      const grad = g.createLinearGradient(0, 520, 0, H);
+      grad.addColorStop(0, '#2b2638');
+      grad.addColorStop(1, '#13101c');
+      g.fillStyle = grad;
+      g.fillRect(-LAYER_PAD, 525, W + LAYER_PAD * 2, H - 525);
+      g.strokeStyle = 'rgba(0,0,0,0.45)';
+      for (let x = -200; x < W + 200; x += 80) {
+        g.beginPath();
+        g.moveTo(W / 2 + (x - W / 2) * 0.7, 525);
+        g.lineTo(W / 2 + (x - W / 2) * 1.2, H);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(96,30,52,0.55)';
+      g.fillRect(-LAYER_PAD, 580, W + LAYER_PAD * 2, 44);
+      g.fillStyle = '#8b6d35';
+      g.fillRect(-LAYER_PAD, 580, W + LAYER_PAD * 2, 2);
+      g.fillRect(-LAYER_PAD, 622, W + LAYER_PAD * 2, 2);
+    }),
+  };
+
+  const BEAMS = [
+    { x: 250, spread: -170, color: '255,120,90' },
+    { x: 310, spread: 20, color: '255,210,110' },
+    { x: 370, spread: 230, color: '110,160,255' },
+  ];
+
+  const motes = Array.from({ length: 60 }, (_, i) => ({
+    beam: i % BEAMS.length,
+    t: Math.random(),
+    off: rand(-1, 1),
+    speed: rand(0.01, 0.035),
+    phase: rand(0, TAU),
+  }));
+
+  function updateMotes(dt) {
+    for (const m of motes) {
+      m.t += m.speed * dt;
+      if (m.t > 1) m.t -= 1;
+    }
+  }
+
+  function drawBackground() {
+    const par = (input.mouse.x - W / 2) / (W / 2);
+    ctx.drawImage(layers.base, -LAYER_PAD, 0);
+    ctx.drawImage(layers.far, -LAYER_PAD - par * 5, 0);
+    ctx.drawImage(layers.near, -LAYER_PAD - par * 12, 0);
+    ctx.drawImage(layers.floor, -LAYER_PAD, 0);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of BEAMS) {
+      ctx.fillStyle = `rgba(${b.color},0.035)`;
+      ctx.beginPath();
+      ctx.moveTo(b.x - 30, WIN_CFG.y);
+      ctx.lineTo(b.x + 30, WIN_CFG.y);
+      ctx.lineTo(b.x + b.spread + 90, H);
+      ctx.lineTo(b.x + b.spread - 90, H);
+      ctx.fill();
+    }
+    for (const m of motes) {
+      const b = BEAMS[m.beam];
+      const x = b.x + b.spread * m.t + m.off * lerp(28, 85, m.t) + Math.sin(state.time + m.phase) * 4;
+      const y = lerp(WIN_CFG.y, H, m.t);
+      ctx.fillStyle = `rgba(${b.color},${0.45 * Math.sin(m.t * Math.PI)})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.restore();
+  }
+
