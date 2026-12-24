@@ -688,3 +688,49 @@
     audio.crack();
   }
 
+  function updateSentries(lv, dt) {
+    const S = CONFIG.sentry;
+    for (const s of lv.sentries) {
+      const heard = canHear(s);
+      const loud = lv.noise > lv.cfg.noiseThreshold;
+      if (s.cooldown > 0) s.cooldown -= dt;
+
+      if (s.state === 'PATROL') {
+        s.x += s.dir * s.speed * dt;
+        s.walk += dt * s.speed * 0.12;
+        if (s.x >= S.patrolMax) { s.x = S.patrolMax; s.dir = -1; }
+        if (s.x <= S.patrolMin) { s.x = S.patrolMin; s.dir = 1; }
+        s.face = s.dir;
+        if (loud && heard && s.cooldown <= 0) {
+          s.state = 'SUSPICIOUS';
+          s.timer = S.suspicionTime;
+          s.face = WIN_CFG.x >= s.x ? 1 : -1;
+          audio.huh();
+        }
+      } else if (s.state === 'SUSPICIOUS') {
+        s.timer -= dt;
+        if (s.timer <= 0) {
+          if (lv.noise > lv.cfg.noiseThreshold * S.alertKeepRatio) {
+            s.state = 'ALERT';
+            s.timer = S.alertTime;
+            lv.alerts += 1;
+            lv.flash = 0.5;
+            lv.flashColor = '#ff2a1f';
+            audio.alarm();
+          } else {
+            s.state = 'PATROL';
+          }
+        }
+      } else {
+        s.timer -= dt;
+        if (s.timer <= 0) {
+          s.state = 'PATROL';
+          s.cooldown = S.cooldown;
+        }
+      }
+
+      const ringTarget = lv.noise > lv.cfg.noiseThreshold * 0.4 || s.state !== 'PATROL' ? 1 : 0;
+      s.ring += (ringTarget - s.ring) * Math.min(1, dt * 5);
+    }
+  }
+
