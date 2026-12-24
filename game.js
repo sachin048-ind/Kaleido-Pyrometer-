@@ -331,3 +331,132 @@
     },
   };
 
+  /* ===================== Level construction ===================== */
+
+  // Wedges start at the top, so the vertical mirror axis always falls on a
+  // boundary and shard i pairs with shard n-1-i (never with itself).
+  function createShards(n) {
+    const size = TAU / n;
+    return Array.from({ length: n }, (_, i) => ({
+      id: i,
+      angleStart: -Math.PI / 2 + i * size,
+      angleEnd: -Math.PI / 2 + (i + 1) * size,
+      mid: -Math.PI / 2 + (i + 0.5) * size,
+      color: GLASS[Math.min(i, n - 1 - i) % GLASS.length],
+      rotation: 0,
+      visRot: 0,
+      vel: 0,
+      mirrorId: n - 1 - i,
+      zoneId: Math.min(i, n - 1 - i),
+      glow: 0,
+    }));
+  }
+
+  function createLevelState(index) {
+    const cfg = LEVELS[index];
+    const shards = createShards(cfg.shards || WIN_CFG.shardCount);
+    const pairCount = shards.length / 2;
+
+    const pairs = Array.from({ length: pairCount }, (_, k) => {
+      const a = shards[k];
+      const b = shards[a.mirrorId];
+      // For mirrored glass the rotations must cancel: a.rotation + b.rotation = 0.
+      a.rotation = rand(-1.4, 1.4);
+      const offset = rand(0.7, 1.8) * (Math.random() < 0.5 ? -1 : 1);
+      b.rotation = wrapPi(-a.rotation + offset);
+      a.visRot = a.rotation;
+      b.visRot = b.rotation;
+      return { id: k, a: a.id, b: b.id, error: 0, quality: 0, matched: false, locked: 0, misaligned: null, tuned: false };
+    });
+
+    const zones = [];
+    for (let z = 0; z < cfg.zones; z++) {
+      const hub = z >= pairCount;
+      let x = WIN_CFG.x;
+      let y = WIN_CFG.y;
+      if (!hub) {
+        const angle = z % 2 === 0 ? shards[z].mid : Math.PI - shards[z].mid;
+        x += Math.cos(angle) * WIN_CFG.chamberDist;
+        y += Math.sin(angle) * WIN_CFG.chamberDist;
+      }
+      const pairIds = hub ? pairs.map((p) => p.id) : [z];
+      zones.push({
+        id: z,
+        name: hub ? 'Hub' : `Kiln ${'ABCD'[z]}`,
+        hub,
+        x,
+        y,
+        temp: cfg.startTemps[z],
+        safeMin: CONFIG.kiln.safeMin,
+        safeMax: CONFIG.kiln.safeMax,
+        coreHealth: 100,
+        pairIds,
+        shardIds: pairIds.flatMap((k) => [pairs[k].a, pairs[k].b]),
+        dripTimer: 0,
+      });
+    }
+
+    const sentries = cfg.sentries.map((s) => ({
+      x: s.x,
+      y: CONFIG.sentry.y,
+      dir: s.dir,
+      face: s.dir,
+      speed: s.speed,
+      state: 'PATROL',
+      hearingRadius: s.hearingRadius,
+      timer: 0,
+      cooldown: 0,
+      ring: 0,
+      walk: 0,
+    }));
+
+    return {
+      cfg,
+      index,
+      shards,
+      pairs,
+      zones,
+      sentries,
+      particles: [],
+      popups: [],
+      rings: [],
+      selected: 0,
+      outer: false,
+      noise: 0,
+      noiseShown: 0,
+      ringTimer: 0,
+      alerts: 0,
+      time: 0,
+      timeLeft: cfg.timer,
+      hold: 0,
+      driftTimer: cfg.driftGrace,
+      snapCooldown: 0,
+      ventCooldown: 0,
+      wheel: 0,
+      rotating: false,
+      flash: 0,
+      flashColor: '#ffffff',
+      shake: 0,
+      meltTimer: 0,
+      matchSum: 0,
+      hintStep: 0,
+      intro: false,
+      loseReason: '',
+      stats: null,
+    };
+  }
+
+  function startLevel(index, showIntro) {
+    state.levelIndex = index;
+    state.level = createLevelState(index);
+    state.level.intro = showIntro;
+    updatePairs(state.level);
+    changeState(STATES.PLAYING);
+  }
+
+  function toMenu() {
+    state.level = null;
+    state.howTo = false;
+    changeState(STATES.MENU);
+  }
+
