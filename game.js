@@ -460,3 +460,53 @@
     changeState(STATES.MENU);
   }
 
+  /* ===================== Gameplay logic ===================== */
+
+  const centroid = (shard, radius = WIN_CFG.radius * 0.66) => ({
+    x: WIN_CFG.x + Math.cos(shard.mid) * radius,
+    y: WIN_CFG.y + Math.sin(shard.mid) * radius,
+  });
+
+  const pairOf = (lv, shardId) => lv.pairs[lv.shards[shardId].zoneId];
+
+  const canHear = (sentry) => Math.abs(sentry.x - WIN_CFG.x) <= sentry.hearingRadius;
+
+  const isQuiet = (lv) => lv.sentries.every((s) => !canHear(s) && s.state === 'PATROL');
+
+  const canAct = () => state.gameState === STATES.PLAYING && state.level && !state.level.intro && state.level.meltTimer <= 0;
+
+  function addPopup(lv, x, y, text, color) {
+    lv.popups.push({ x, y, text, color, life: 1.2 });
+    if (lv.popups.length > 12) lv.popups.shift();
+  }
+
+  function addParticle(lv, p) {
+    if (lv.particles.length >= CONFIG.maxParticles) lv.particles.shift();
+    p.max = p.life;
+    lv.particles.push(p);
+  }
+
+  function addNoise(lv, amount, ring) {
+    lv.noise = clamp(lv.noise + amount, 0, 100);
+    if (ring && lv.rings.length < 10) lv.rings.push({ r: WIN_CFG.hubRadius, life: 1 });
+  }
+
+  function updatePairs(lv) {
+    for (const p of lv.pairs) {
+      const a = lv.shards[p.a];
+      const b = lv.shards[p.b];
+      p.error = Math.abs(wrapPi(a.rotation + b.rotation));
+      p.quality = 1 - clamp((p.error - lv.cfg.tolerance) / (Math.PI / 2), 0, 1);
+      const was = p.matched;
+      p.matched = p.error <= lv.cfg.tolerance;
+      if (p.matched) {
+        p.tuned = true;
+        p.misaligned = null;
+        if (!was) {
+          a.glow = 1;
+          b.glow = 1;
+        }
+      }
+    }
+  }
+
