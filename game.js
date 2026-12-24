@@ -1713,3 +1713,123 @@
     }
   }
 
+  /* ===================== Screens ===================== */
+
+  function dim(alpha) {
+    ctx.fillStyle = `rgba(6,4,14,${alpha})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const DEMO_SHARDS = createShards(WIN_CFG.shardCount);
+
+  function drawMenu() {
+    DEMO_SHARDS.forEach((s) => {
+      s.rotation = Math.sin(state.time * 0.5) * (s.id < s.mirrorId ? 0.7 : -0.7);
+      s.visRot = s.rotation;
+    });
+    drawFloorLight(DEMO_SHARDS, 0.25);
+    drawWindow(null, DEMO_SHARDS);
+
+    panel(560, 70, 360, 470);
+    text('G1509', 740, 112, 18, '#c9b5ff', 'center');
+    text('Kaleido', 740, 150, 44, '#ffe9b0', 'center', 'bold');
+    text('Pyrometer', 740, 196, 44, '#ffe9b0', 'center', 'bold');
+    button('Start', 640, 240, 200, 46, () => startLevel(0, true));
+    button('How to Play', 640, 298, 200, 40, () => { state.howTo = true; });
+    text('Level Select', 740, 372, 15, '#c9c2e8', 'center');
+    button('1 · First Firing', 590, 392, 145, 44, () => startLevel(0, true));
+    button(state.unlocked2 ? '2 · Nave' : '2 · Locked', 745, 392, 145, 44, () => startLevel(1, true), state.unlocked2);
+    if (!state.unlocked2) text('Win Level 1 to unlock Level 2', 740, 458, 13, '#9b93c4', 'center');
+    text(`K: ${state.muted ? 'unmute' : 'mute'} sound`, 740, 512, 13, '#9b93c4', 'center');
+
+    if (state.howTo) {
+      input.buttons = [];
+      dim(0.7);
+      panel(180, 80, 600, 480, 0.97);
+      text('How to Play', 480, 118, 28, '#ffe9b0', 'center', 'bold');
+      const lines = [
+        'Each shard has a mirror partner across the vertical axis.',
+        'Rotate until the pair mirrors itself and the axis turns green.',
+        'Matched pairs hold their kiln steady; mismatched pairs overheat it.',
+        'Too hot and the fragile core melts.',
+        'Win by holding all safe bands: 10s on Level 1, 25s on Level 2.',
+        'Sentries hear noise: rotating, snapping and venting all count.',
+        '',
+        'Arrows / A D / click: select      Up, Down: petal (fine) / shard',
+        'Q E / mouse wheel: rotate           Shift: quiet rotation',
+        'Space: snap and lock                   V: vent heat',
+        'P / Esc: pause    R: restart    M: menu    K: mute',
+      ];
+      lines.forEach((l, i) => text(l, 480, 164 + i * 28, 15, '#e9e3ff', 'center'));
+      button('Close', 420, 500, 120, 38, () => { state.howTo = false; });
+    }
+  }
+
+  function drawIntro(lv) {
+    dim(0.62);
+    panel(190, 120, 580, 390, 0.97);
+    text(lv.cfg.name, 480, 162, 27, '#ffe9b0', 'center', 'bold');
+    const next = wrapText(lv.cfg.objective, 480, 208, 520, 22, 16, '#fff', 'center');
+    lv.cfg.tips.forEach((tip, i) => text(`• ${tip}`, 232, next + 18 + i * 30, 15, '#c9c2e8'));
+    button('Begin (Enter)', 390, 448, 180, 42, () => { lv.intro = false; input.held.clear(); });
+  }
+
+  function drawPause(lv) {
+    dim(0.6);
+    panel(340, 190, 280, 270, 0.97);
+    text('Paused', 480, 228, 30, '#ffe9b0', 'center', 'bold');
+    button('Resume (P)', 390, 262, 180, 40, () => changeState(STATES.PLAYING));
+    button('Restart (R)', 390, 312, 180, 40, () => startLevel(lv.index, false));
+    button('Menu (M)', 390, 362, 180, 40, toMenu);
+    text('All timers are frozen.', 480, 432, 13, '#9b93c4', 'center');
+  }
+
+  function drawStar(x, y, r, filled) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? r * 0.45 : r;
+      const px = x + Math.cos(a) * rr;
+      const py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = filled ? '#ffd45a' : '#332c50';
+    ctx.fill();
+    ctx.strokeStyle = '#8b6d35';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function drawEnd(lv, won) {
+    const t = clamp(state.stateTime * 2.2, 0, 1);
+    dim(0.65 * t);
+    ctx.save();
+    ctx.translate(0, (1 - easeOutBack(t)) * 180);
+    ctx.globalAlpha = t;
+    panel(270, 110, 420, 420, 0.97);
+    text(won ? 'Window Restored' : lv.loseReason, 480, 154, won ? 28 : 22, won ? '#8dffb0' : '#ff8a6a', 'center', 'bold');
+    const st = lv.stats;
+    for (let i = 0; i < 3; i++) drawStar(420 + i * 60, 206, 24, i < st.stars);
+    const rows = [
+      ['Time', `${st.time.toFixed(1)}s`],
+      ['Cores intact', `${st.cores} / ${st.total}`],
+      ['Alerts', `${st.alerts}`],
+      ['Match accuracy', `${st.accuracy}%`],
+    ];
+    rows.forEach((r, i) => {
+      text(r[0], 330, 260 + i * 30, 16, '#c9c2e8');
+      text(r[1], 630, 260 + i * 30, 16, '#fff', 'right');
+    });
+    ctx.restore();
+
+    if (t < 1) return;
+    const hasNext = lv.index + 1 < LEVELS.length;
+    if (won) {
+      button(hasNext ? 'Next Level (N)' : 'Finish (N)', 390, 388, 180, 40, () => (hasNext ? startLevel(lv.index + 1, true) : toMenu()));
+    }
+    button('Restart (R)', 300, 448, 170, 40, () => startLevel(lv.index, false));
+    button('Menu (M)', 490, 448, 170, 40, toMenu);
+  }
+
