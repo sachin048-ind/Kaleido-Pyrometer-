@@ -1539,3 +1539,87 @@
     ctx.restore();
   }
 
+  /* ===================== Sentries and effects ===================== */
+
+  function drawSentry(s) {
+    if (s.ring > 0.02) {
+      ctx.save();
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = `rgba(${canHear(s) ? '255,110,90' : '190,180,255'},${s.ring * 0.8})`;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.hearingRadius, 20, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const bob = s.state === 'PATROL' ? Math.abs(Math.sin(s.walk)) * 3 : 0;
+    const f = s.face;
+    const lx = s.x + f * 20;
+    const ly = s.y - 24 - bob;
+    glowCircle(lx, ly, 46, '255,190,90', 0.35);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y, 18, 5, 0, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = s.state === 'ALERT' ? '#5a1f2c' : '#2c2342';
+    ctx.strokeStyle = '#8c7bc0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 16, s.y - 2);
+    ctx.quadraticCurveTo(s.x - 11, s.y - 40 - bob, s.x - 9, s.y - 46 - bob);
+    ctx.quadraticCurveTo(s.x, s.y - 68 - bob, s.x + 9, s.y - 46 - bob);
+    ctx.quadraticCurveTo(s.x + 11, s.y - 40 - bob, s.x + 16, s.y - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#07050c';
+    ctx.beginPath();
+    ctx.ellipse(s.x + f * 3, s.y - 47 - bob, 6, 8, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillRect(s.x + f * 5 - 1, s.y - 49 - bob, 2, 2);
+
+    ctx.strokeStyle = '#8c7bc0';
+    ctx.beginPath();
+    ctx.moveTo(s.x + f * 8, s.y - 34 - bob);
+    ctx.lineTo(lx, ly - 7);
+    ctx.stroke();
+    ctx.fillStyle = '#ffcf6b';
+    ctx.fillRect(lx - 4, ly - 6, 8, 11);
+    ctx.strokeStyle = '#3a2a18';
+    ctx.strokeRect(lx - 4, ly - 6, 8, 11);
+
+    if (s.state === 'SUSPICIOUS') text('?', s.x, s.y - 78, 28, '#ffe36a', 'center', 'bold');
+    if (s.state === 'ALERT') text('!', s.x, s.y - 78, 32, '#ff4a3a', 'center', 'bold');
+  }
+
+  function drawEffects(lv) {
+    for (const r of lv.rings) {
+      ctx.strokeStyle = `rgba(190,220,255,${r.life * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(WIN_CFG.x, WIN_CFG.y, r.r, 0, TAU);
+      ctx.stroke();
+    }
+    for (const p of lv.particles) {
+      ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    for (const p of lv.popups) {
+      ctx.globalAlpha = clamp(p.life, 0, 1);
+      ctx.lineWidth = 4;
+      ctx.font = `bold 20px ${CONFIG.font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = '#140d22';
+      ctx.strokeText(p.text, p.x, p.y);
+      text(p.text, p.x, p.y, 20, p.color, 'center', 'bold');
+    }
+    ctx.globalAlpha = 1;
+  }
+
