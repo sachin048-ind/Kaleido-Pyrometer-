@@ -646,3 +646,45 @@
     updatePairs(lv);
   }
 
+  function updateZones(lv, dt) {
+    const K = CONFIG.kiln;
+    for (const z of lv.zones) {
+      const list = z.pairIds.map((k) => lv.pairs[k]);
+      const matchedShare = list.filter((p) => p.matched).length / list.length;
+      const errorShare = list.reduce((sum, p) => sum + Math.min(1, p.error / (Math.PI / 2)), 0) / list.length;
+      const misaligned = list.some((p) => p.misaligned);
+
+      const pull = clamp((K.target - z.temp) * 2, -lv.cfg.coolRate, lv.cfg.coolRate);
+      let heat = lv.cfg.heatRate * (0.6 + 0.4 * errorShare);
+      if (misaligned) heat *= lv.cfg.misalignMul;
+      z.temp = clamp(z.temp + (pull * matchedShare + heat * (1 - matchedShare)) * dt, K.minTemp, K.maxTemp);
+
+      if (z.coreHealth <= 0) continue;
+      if (z.temp > z.safeMax) {
+        const over = (z.temp - z.safeMax) / 100;
+        z.coreHealth = Math.max(0, z.coreHealth - lv.cfg.meltRate * (0.6 + over) * dt);
+        z.dripTimer -= dt;
+        if (z.dripTimer <= 0) {
+          z.dripTimer = 0.25;
+          addParticle(lv, { x: z.x + rand(-7, 7), y: z.y + 8, vx: 0, vy: rand(5, 20), g: 140, life: 0.7, color: '#ffb347', size: rand(2, 3.5) });
+        }
+        if (z.coreHealth <= 0) meltCore(lv, z);
+      } else if (z.temp < z.safeMin) {
+        z.coreHealth = Math.min(100, z.coreHealth + K.recoverPerSec * dt);
+      }
+    }
+  }
+
+  function meltCore(lv, zone) {
+    lv.meltTimer = CONFIG.meltDelay;
+    lv.loseReason = 'CORE MELTED';
+    lv.shake = 1;
+    lv.flash = 0.6;
+    lv.flashColor = '#ffb347';
+    addPopup(lv, zone.x, zone.y - 30, 'CORE MELTED', '#ffd27a');
+    for (let i = 0; i < 50; i++) {
+      addParticle(lv, { x: zone.x, y: zone.y, vx: rand(-140, 140), vy: rand(-180, 60), g: 260, life: rand(0.6, 1.4), color: i % 2 ? '#ffb347' : '#fff1c4', size: rand(2, 5) });
+    }
+    audio.crack();
+  }
+
