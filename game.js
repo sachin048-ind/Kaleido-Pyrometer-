@@ -1407,3 +1407,135 @@
     }
   }
 
+  function drawSelection(lv) {
+    const { x, y, radius: R, hubRadius: hub, petalOuter } = WIN_CFG;
+    const s = lv.shards[lv.selected];
+    const partner = lv.shards[s.mirrorId];
+    const pair = pairOf(lv, s.id);
+    const hue = pair.matched ? 130 : Math.round(pair.quality * 55);
+    const color = `hsl(${hue},95%,60%)`;
+    const c = centroid(s);
+    const pc = centroid(partner);
+
+    // Mirror axis, red to green with match quality.
+    ctx.setLineDash([10, 7]);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - petalOuter - 14);
+    ctx.lineTo(x, y + petalOuter + 14);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(pc.x, pc.y);
+    ctx.stroke();
+
+    // Ghost needle: where this arrow must point to mirror its partner.
+    const ghost = s.mid - partner.visRot;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(c.x + Math.cos(ghost) * 44, c.y + Math.sin(ghost) * 44);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Angle tick marks around the selected motif.
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    for (let i = 0; i < 24; i++) {
+      const a = s.mid + (i * TAU) / 24;
+      const inner = i % 6 === 0 ? 34 : 39;
+      ctx.beginPath();
+      ctx.moveTo(c.x + Math.cos(a) * inner, c.y + Math.sin(a) * inner);
+      ctx.lineTo(c.x + Math.cos(a) * 43, c.y + Math.sin(a) * 43);
+      ctx.stroke();
+    }
+
+    const pulse = 0.65 + 0.35 * Math.sin(state.time * 7);
+    ctx.strokeStyle = `rgba(255,255,255,${pulse})`;
+    ctx.lineWidth = 4;
+    if (lv.outer) wedgePath(s.angleStart + 0.05, s.angleEnd - 0.05, R + 3, petalOuter + 3);
+    else wedgePath(s.angleStart, s.angleEnd, hub + 3, R - 3);
+    ctx.stroke();
+
+    // Line(s) to the linked kiln(s).
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = '#ffe9b0';
+    for (const z of lv.zones) {
+      if (!z.pairIds.includes(pair.id)) continue;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(z.x, z.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    const label = `Shard ${s.id + 1}${lv.outer ? ' (petal)' : ''}`;
+    const lp = { x: x + Math.cos(s.mid) * R * 0.92, y: y + Math.sin(s.mid) * R * 0.92 };
+    roundRect(lp.x - 44, lp.y - 11, 88, 22, 6);
+    ctx.fillStyle = 'rgba(10,8,20,0.82)';
+    ctx.fill();
+    text(label, lp.x, lp.y + 1, 12, '#fff', 'center');
+
+    for (const p of lv.pairs) {
+      if (p.locked <= 0) continue;
+      for (const id of [p.a, p.b]) {
+        const q = centroid(lv.shards[id], R * 0.36);
+        ctx.strokeStyle = '#d6f1ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y - 3, 4, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#d6f1ff';
+        ctx.fillRect(q.x - 6, q.y - 3, 12, 9);
+      }
+    }
+  }
+
+  function drawMisaligned(lv) {
+    const flash = 0.5 + 0.5 * Math.sin(state.time * 10);
+    let banner = null;
+    for (const p of lv.pairs) {
+      const m = p.misaligned;
+      if (!m) continue;
+      const s = lv.shards[m.shardId];
+      wedgePath(s.angleStart, s.angleEnd, WIN_CFG.hubRadius + 6, WIN_CFG.radius - 6);
+      ctx.strokeStyle = `rgba(255,60,40,${flash})`;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      const c = centroid(s);
+      const label = m.spiked ? 'MISALIGNED' : `MISALIGNED ${Math.ceil(m.countdown)}`;
+      text(label, c.x, c.y + 30, 13, '#fff', 'center', 'bold');
+      if (!banner || m.countdown < banner.countdown) banner = { ...m };
+    }
+    if (banner) {
+      const when = banner.spiked ? 'heat spiking' : `heat spike in ${Math.ceil(banner.countdown)}s`;
+      panel(WIN_CFG.x - 160, 10, 320, 30);
+      text(`Reposition shard ${banner.shardId + 1}: ${when}`, WIN_CFG.x, 26, 15, '#ff9a8a', 'center');
+    }
+  }
+
+  // Kaleidoscope light cast on the floor, turning with the shards.
+  function drawFloorLight(shards, heat) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(WIN_CFG.x + 20, 562);
+    ctx.scale(1, 0.22);
+    for (const s of shards) {
+      const a = s.mid + s.visRot;
+      ctx.fillStyle = rgba(s.color, 0.09 + heat * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 200, a - 0.22, a + 0.22);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 140, Math.sin(a) * 140, 22, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
